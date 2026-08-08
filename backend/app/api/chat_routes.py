@@ -172,6 +172,7 @@ def create_chat_message(
         content=payload.content,
         model=payload.model,
         attachment_ids=payload.attachmentIds,
+        reasoning_effort=payload.reasoningEffort,
     )
     if error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=error)
@@ -199,6 +200,7 @@ def stream_chat_message(
             content=payload.content,
             model=payload.model,
             attachment_ids=payload.attachmentIds,
+            reasoning_effort=payload.reasoningEffort,
         ):
             payload_json = json.dumps(jsonable_encoder(event))
             yield f"data: {payload_json}\n\n"

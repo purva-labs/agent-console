@@ -98,6 +98,7 @@ class CodexService:
         model: str | None = None,
         image_paths: list[str] | None = None,
         timeout_seconds: int | None = None,
+        reasoning_effort: str | None = None,
     ) -> CommandResult:
         request_id = f"chat-{session_id}"
         host_job_path, container_job_path = self._docker_service.ensure_job_workspace(request_id)
@@ -113,6 +114,7 @@ class CodexService:
         )
         shell_command = self._apply_general_chat_exec_flags(shell_command)
         shell_command = self._apply_chat_model(shell_command=shell_command, model=model)
+        shell_command = self._apply_reasoning_effort(shell_command=shell_command, reasoning_effort=reasoning_effort)
         shell_command = self._apply_chat_images(shell_command=shell_command, image_paths=image_paths)
         return self._run_builder_container_with_retries(
             request_id=request_id,
@@ -127,6 +129,7 @@ class CodexService:
         model: str | None = None,
         image_paths: list[str] | None = None,
         timeout_seconds: int | None = None,
+        reasoning_effort: str | None = None,
     ) -> Iterable[CommandStreamEvent]:
         request_id = f"chat-{session_id}"
         host_job_path, container_job_path = self._docker_service.ensure_job_workspace(request_id)
@@ -142,6 +145,7 @@ class CodexService:
         )
         shell_command = self._apply_general_chat_exec_flags(shell_command)
         shell_command = self._apply_chat_model(shell_command=shell_command, model=model)
+        shell_command = self._apply_reasoning_effort(shell_command=shell_command, reasoning_effort=reasoning_effort)
         shell_command = self._apply_chat_images(shell_command=shell_command, image_paths=image_paths)
         return self._docker_service.run_builder_container_stream_with_options(
             request_id=request_id,
@@ -155,6 +159,17 @@ class CodexService:
 
     def list_chat_models(self) -> list[str]:
         return self._settings.available_chat_models
+
+    def list_chat_model_options(self) -> list[dict[str, object]]:
+        return self._settings.chat_model_options
+
+    def refresh_chat_models(self) -> bool:
+        result = self._docker_service.run_builder_container(
+            request_id="codex-model-refresh",
+            shell_command="refresh-codex-models",
+            timeout_seconds=45,
+        )
+        return result.success
 
     @staticmethod
     def _apply_general_chat_exec_flags(shell_command: str) -> str:
@@ -454,6 +469,7 @@ class CodexService:
         extra_volumes: dict[str, dict[str, str]],
         timeout_seconds: int | None = None,
         model: str | None = None,
+        reasoning_effort: str | None = None,
     ) -> CommandResult:
         request_id = f"chat-{session_id}"
         host_job_path, _ = self._docker_service.ensure_job_workspace(request_id)
@@ -467,6 +483,7 @@ class CodexService:
             f"\"$(cat {prompt_file_container})\""
         )
         shell_command = self._apply_chat_model(shell_command=shell_command, model=model)
+        shell_command = self._apply_reasoning_effort(shell_command=shell_command, reasoning_effort=reasoning_effort)
         return self._run_builder_container_with_retries(
             request_id=request_id,
             shell_command=shell_command,
@@ -497,11 +514,18 @@ class CodexService:
         # Avoid pseudo-TTY/script wrapping here: Docker SDK log polling can stall on
         # TTY-attached sessions and prevent SSE chunks from reaching the UI.
         shell_command = "codex login --device-auth"
-        return self._docker_service.run_builder_container_stream_with_options(
+        events = self._docker_service.run_builder_container_stream_with_options(
             request_id="codex-auth-login",
             shell_command=shell_command,
             timeout_seconds=20 * 60,
         )
+        login_succeeded = False
+        for event in events:
+            if event.type == "done" and event.result is not None:
+                login_succeeded = event.result.success
+                if login_succeeded:
+                    self.refresh_chat_models()
+            yield event
 
     def logout(self) -> dict[str, object]:
         result = self._docker_service.run_builder_container(
@@ -912,6 +936,21 @@ class CodexService:
 
         model_flag = f" --model {shlex.quote(cleaned)}"
         return re.sub(r"\bcodex\s+exec\b", lambda match: f"{match.group(0)}{model_flag}", shell_command, count=1)
+
+    @staticmethod
+    def _apply_reasoning_effort(shell_command: str, reasoning_effort: str | None) -> str:
+        cleaned = (reasoning_effort or "").strip().lower()
+        if cleaned not in {"none", "low", "medium", "high", "xhigh", "max", "ultra"}:
+            return shell_command
+        if "model_reasoning_effort=" in shell_command:
+            return shell_command
+        config_value = shlex.quote(f'model_reasoning_effort="{cleaned}"')
+        return re.sub(
+            r"\bcodex\s+exec\b",
+            lambda match: f"{match.group(0)} -c {config_value}",
+            shell_command,
+            count=1,
+        )
 
     @staticmethod
     def _apply_chat_images(shell_command: str, image_paths: list[str] | None) -> str:

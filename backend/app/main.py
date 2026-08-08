@@ -115,6 +115,10 @@ def create_app() -> FastAPI:
         docker_service = DockerService(settings)
         prompt_service = PromptService()
         codex_service = CodexService(settings, docker_service)
+        try:
+            codex_service.refresh_chat_models()
+        except Exception:  # pylint: disable=broad-except
+            logging.getLogger(__name__).warning("Unable to refresh Codex model cache during startup", exc_info=True)
         browser_screenshot_service = BrowserScreenshotService(settings=settings)
         memory_service = MemoryService(
             memory_path=settings.resolved_agent_memory_path,

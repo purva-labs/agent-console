@@ -200,6 +200,7 @@ class ChatService:
         content: str,
         model: str | None = None,
         attachment_ids: list[str] | None = None,
+        reasoning_effort: str | None = None,
     ) -> tuple[dict | None, dict | None, str | None]:
         session = self._session_repository.get_by_id(session_id)
         if session is None:
@@ -286,6 +287,7 @@ class ChatService:
                     session_id=session_id,
                     user_content=content,
                     selected_model=selected_model,
+                    reasoning_effort=reasoning_effort,
                 )
                 assistant_text = str(operator_result.get("assistantText") or "")
                 success = bool(operator_result.get("success", False))
@@ -308,6 +310,7 @@ class ChatService:
                     prompt=prompt,
                     model=selected_model,
                     image_paths=image_paths,
+                    reasoning_effort=reasoning_effort,
                 )
                 assistant_text = self._build_assistant_text(completion.logs, completion.success)
                 success = completion.success
@@ -360,6 +363,7 @@ class ChatService:
         content: str,
         model: str | None = None,
         attachment_ids: list[str] | None = None,
+        reasoning_effort: str | None = None,
     ) -> Iterable[dict[str, Any]]:
         self._clear_stream_cancelled(session_id)
         session = self._session_repository.get_by_id(session_id)
@@ -460,6 +464,7 @@ class ChatService:
                     session_id=session_id,
                     user_content=user_content,
                     selected_model=selected_model,
+                    reasoning_effort=reasoning_effort,
                 )
                 assistant_text = str(operator_result.get("assistantText") or "")
                 success = bool(operator_result.get("success", False))
@@ -483,6 +488,7 @@ class ChatService:
                     prompt=prompt,
                     model=selected_model,
                     image_paths=image_paths,
+                    reasoning_effort=reasoning_effort,
                 ):
                     if stream_event.type == "log" and stream_event.chunk:
                         raw_stream_logs = f"{raw_stream_logs}{stream_event.chunk}"
@@ -602,9 +608,11 @@ class ChatService:
         )
 
     def list_models(self) -> dict[str, Any]:
+        list_options = getattr(self._codex_service, "list_chat_model_options", None)
         return {
             "models": self._codex_service.list_chat_models(),
             "defaultModel": self._codex_service.default_chat_model(),
+            "modelOptions": list_options() if callable(list_options) else [],
         }
 
     def list_execution_logs(
@@ -1690,6 +1698,7 @@ class ChatService:
         session_id: str,
         user_content: str,
         selected_model: str | None = None,
+        reasoning_effort: str | None = None,
     ) -> dict[str, Any]:
         if self._operator_access_service is None:
             return {
@@ -1776,6 +1785,7 @@ class ChatService:
                 extra_volumes=mounts,
                 timeout_seconds=timeout_seconds,
                 model=effective_model,
+                reasoning_effort=reasoning_effort,
             )
         except Exception as exc:  # pylint: disable=broad-except
             self._logger.exception("Operator task execution failed for session %s", session_id)

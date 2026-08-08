@@ -29,4 +29,7 @@ RUN chmod +x /usr/local/bin/docker
 
 RUN npm install -g @openai/codex
 
+COPY scripts/refresh_codex_models.py /usr/local/bin/refresh-codex-models
+RUN chmod +x /usr/local/bin/refresh-codex-models
+
 CMD ["/bin/sh", "-lc", "sleep infinity"]

@@ -31,20 +31,18 @@ The application does not contain a built-in email provider or send platform aler
    AGENT_CONSOLE_WORKSPACE=/absolute/path/to/agent-console-workspace
    ```
 
-3. Build the stack and authenticate the CLI:
+3. Build and start the stack:
 
    ```bash
    docker compose build
-   docker compose run --rm codex codex login
-   ```
-
-4. Start Agent Console:
-
-   ```bash
    docker compose up -d
    ```
 
-Open `http://localhost:3000`. The API listens on `http://localhost:8000`. Both ports bind to localhost by default.
+4. Open `http://localhost:3000`, finish the browser-local setup, then open **Your profile** and select **Log in** under **Codex CLI**. Complete the browser authorization flow shown by Agent Console.
+
+The API listens on `http://localhost:8000`. Both ports bind to localhost by default.
+
+The Codex image installs the latest CLI release on every image rebuild. Agent Console refreshes the CLI model catalog at backend startup and after web authorization, then selects the highest-priority visible model by default. `CODEX_DEFAULT_CHAT_MODEL` remains available when you intentionally want to pin a model.
 
 ## Configuration
 

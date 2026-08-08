@@ -122,6 +122,20 @@ def test_run_chat_uses_ephemeral_json_cli_output_for_clean_general_chat(tmp_path
     assert "codex exec --json --color never --ephemeral" in docker_service.last_shell_command
 
 
+def test_run_chat_applies_reasoning_effort_override(tmp_path) -> None:
+    docker_service = _StubDockerService(
+        root=tmp_path,
+        results=[CommandResult(success=True, exit_code=0, logs="assistant: ok")],
+    )
+    service = CodexService(settings=_settings(retries=0, delay_seconds=0), docker_service=docker_service)
+
+    result = service.run_chat(session_id="session-1", prompt="hello", reasoning_effort="high")
+
+    assert result.success is True
+    assert docker_service.last_shell_command is not None
+    assert "model_reasoning_effort=\"high\"" in docker_service.last_shell_command
+
+
 def test_run_chat_does_not_retry_non_transient_failures(tmp_path) -> None:
     docker_service = _StubDockerService(
         root=tmp_path,

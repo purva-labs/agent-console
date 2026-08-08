@@ -9,6 +9,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 DEFAULT_CODEX_CHAT_MODELS = (
+    "gpt-5.6-sol,"
+    "gpt-5.6-terra,"
+    "gpt-5.6-luna,"
+    "gpt-5.6,"
     "gpt-5.5,"
     "gpt-5.4,"
     "gpt-5.4-mini,"
@@ -202,7 +206,7 @@ class Settings(BaseSettings):
             paths.append(path)
         return paths
 
-    def _desktop_visible_chat_models(self) -> list[str]:
+    def _desktop_chat_model_options(self) -> list[dict[str, object]]:
         cache_path = next(
             (
                 path
@@ -223,7 +227,7 @@ class Settings(BaseSettings):
         if not isinstance(raw_models, list):
             return []
 
-        ordered_slugs: list[tuple[int, str]] = []
+        ordered_options: list[tuple[int, dict[str, object]]] = []
         for item in raw_models:
             if not isinstance(item, dict):
                 continue
@@ -235,10 +239,33 @@ class Settings(BaseSettings):
                 priority = int(item.get("priority"))
             except (TypeError, ValueError):
                 priority = 9999
-            ordered_slugs.append((priority, slug))
+            raw_levels = item.get("supported_reasoning_levels")
+            levels: list[str] = []
+            if isinstance(raw_levels, list):
+                for level in raw_levels:
+                    effort = str(level.get("effort") or "").strip() if isinstance(level, dict) else ""
+                    if effort and effort not in levels:
+                        levels.append(effort)
+            ordered_options.append((priority, {
+                "slug": slug,
+                "displayName": str(item.get("display_name") or slug).strip(),
+                "defaultReasoningEffort": str(item.get("default_reasoning_level") or "medium").strip(),
+                "supportedReasoningEfforts": levels or ["low", "medium", "high", "xhigh"],
+            }))
 
-        ordered_slugs.sort(key=lambda item: (item[0], item[1]))
-        return dedupe_model_slugs([slug for _, slug in ordered_slugs])
+        ordered_options.sort(key=lambda item: (item[0], str(item[1]["slug"])))
+        options: list[dict[str, object]] = []
+        seen: set[str] = set()
+        for _, option in ordered_options:
+            slug = str(option["slug"])
+            if slug in seen:
+                continue
+            seen.add(slug)
+            options.append(option)
+        return options
+
+    def _desktop_visible_chat_models(self) -> list[str]:
+        return [str(option["slug"]) for option in self._desktop_chat_model_options()]
 
     def _desktop_default_chat_model(self) -> str | None:
         for config_path in self._codex_metadata_paths(self.codex_config_path, "config.toml"):
@@ -263,14 +290,37 @@ class Settings(BaseSettings):
         ])
 
     @property
+    def chat_model_options(self) -> list[dict[str, object]]:
+        discovered = self._desktop_chat_model_options()
+        discovered_slugs = {str(option["slug"]) for option in discovered}
+        fallback: list[dict[str, object]] = []
+        for slug in self._configured_chat_models():
+            if slug in discovered_slugs:
+                continue
+            fallback.append({
+                "slug": slug,
+                "displayName": slug,
+                "defaultReasoningEffort": "medium",
+                "supportedReasoningEfforts": (
+                    ["low", "medium", "high", "xhigh", "max", "ultra"]
+                    if slug.startswith("gpt-5.6")
+                    else ["low", "medium", "high", "xhigh"]
+                ),
+            })
+        return [*discovered, *fallback]
+
+    @property
     def default_chat_model(self) -> str | None:
         available = self.available_chat_models
-        desktop_default = self._desktop_default_chat_model()
-        if desktop_default and desktop_default in available:
-            return desktop_default
         configured = (self.codex_default_chat_model or "").strip()
         if configured and configured in available:
             return configured
+        discovered = self._desktop_visible_chat_models()
+        if discovered:
+            return discovered[0]
+        desktop_default = self._desktop_default_chat_model()
+        if desktop_default and desktop_default in available:
+            return desktop_default
         return available[0] if available else None
 
     @property
@@ -278,18 +328,6 @@ class Settings(BaseSettings):
         configured = (self.codex_tool_builder_model or "").strip()
         if configured:
             return configured
-
-        desktop_default = self._desktop_default_chat_model()
-        if desktop_default and desktop_default in self.available_chat_models:
-            return desktop_default
-
-        desktop_codex_models = [model for model in self._desktop_visible_chat_models() if "codex" in model]
-        if desktop_codex_models:
-            return desktop_codex_models[0]
-
-        available_codex_models = [model for model in self.available_chat_models if "codex" in model]
-        if available_codex_models:
-            return available_codex_models[0]
 
         return self.default_chat_model
 
