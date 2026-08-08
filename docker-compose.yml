@@ -1,0 +1,86 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: agent-console-mongo
+    restart: unless-stopped
+    command: ["--quiet"]
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  codex:
+    image: agent-console-codex:latest
+    build:
+      context: .
+      dockerfile: docker/Codex.Dockerfile
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    environment:
+      HOME: /workspace
+      XDG_CONFIG_HOME: /workspace/.config
+    command: ["/bin/sh", "-lc", "sleep infinity"]
+    volumes:
+      - ${AGENT_CONSOLE_WORKSPACE:?Set AGENT_CONSOLE_WORKSPACE to an absolute host path}:/workspace
+
+  browser_screenshot:
+    build:
+      context: .
+      dockerfile: docker/BrowserScreenshot.Dockerfile
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:4300/health', timeout=2).read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      codex:
+        condition: service_started
+      mongo:
+        condition: service_healthy
+      browser_screenshot:
+        condition: service_healthy
+    environment:
+      MONGO_URI: mongodb://mongo:27017/agent-console
+      MONGO_DB_NAME: agent-console
+      CODEX_WORKSPACE_HOST: ${AGENT_CONSOLE_WORKSPACE}
+      CODEX_WORKSPACE_CONTAINER: /workspace
+      BROWSER_SCREENSHOT_INTERNAL_BASE_URL: http://browser_screenshot:4300
+    ports:
+      - "127.0.0.1:8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${AGENT_CONSOLE_WORKSPACE}:${AGENT_CONSOLE_WORKSPACE}
+
+  ui:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+        NEXT_PUBLIC_TOOL_FRONTEND_BASE_URL: http://localhost
+        NEXT_PUBLIC_TOOL_BACKEND_BASE_URL: http://localhost
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  mongo_data:
