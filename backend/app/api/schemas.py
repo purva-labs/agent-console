@@ -198,6 +198,7 @@ class ChatSessionResponse(BaseModel):
 class CreateChatMessageRequest(BaseModel):
     content: str = Field(min_length=1, max_length=16000)
     model: Optional[str] = Field(default=None, max_length=120)
+    reasoningEffort: Optional[Literal["none", "low", "medium", "high", "xhigh", "max", "ultra"]] = "medium"
     attachmentIds: list[str] = Field(default_factory=list, max_length=5)
 
 
@@ -229,6 +230,7 @@ class DeleteChatSessionResponse(BaseModel):
 class ChatModelsResponse(BaseModel):
     models: list[str]
     defaultModel: Optional[str] = None
+    modelOptions: list[dict] = Field(default_factory=list)
 
 
 class ChatAttachmentResponse(BaseModel):

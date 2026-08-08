@@ -228,6 +228,16 @@ export type ChatStreamEvent =
 export type ChatModelsResponse = {
   models: string[];
   defaultModel: string | null;
+  modelOptions: ChatModelOption[];
+};
+
+export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
+
+export type ChatModelOption = {
+  slug: string;
+  displayName: string;
+  defaultReasoningEffort: ReasoningEffort;
+  supportedReasoningEfforts: ReasoningEffort[];
 };
 
 export type ChatAttachment = {
@@ -784,12 +794,13 @@ export async function streamChatMessage(
   content: string,
   model: string | null | undefined,
   attachmentIds: string[] | undefined,
+  reasoningEffort: ReasoningEffort,
   onEvent: (event: ChatStreamEvent) => void
 ): Promise<void> {
   const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}/messages/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content, model: model || null, attachmentIds: attachmentIds || [] })
+    body: JSON.stringify({ content, model: model || null, reasoningEffort, attachmentIds: attachmentIds || [] })
   });
   if (!response.ok) {
     const text = await response.text();

@@ -21,7 +21,7 @@ def test_settings_default_chat_model_prefers_latest_fallback() -> None:
         _env_file=None,
     )
 
-    assert settings.default_chat_model == "gpt-5.5"
+    assert settings.default_chat_model == "gpt-5.6-sol"
 
 
 def test_settings_use_desktop_model_cache_for_chat_and_tool_builder_defaults(tmp_path) -> None:
@@ -53,6 +53,44 @@ def test_settings_use_desktop_model_cache_for_chat_and_tool_builder_defaults(tmp
     assert settings.available_chat_models == ["gpt-5.5", "gpt-5.4", "gpt-5.3-codex", "custom-model"]
     assert settings.default_chat_model == "gpt-5.5"
     assert settings.tool_builder_model == "gpt-5.5"
+
+
+def test_settings_prefers_newest_discovered_model_over_stale_codex_config(tmp_path) -> None:
+    models_cache_path = tmp_path / "models_cache.json"
+    models_cache_path.write_text(
+        json.dumps({
+            "models": [
+                {
+                    "slug": "gpt-5.7-sol",
+                    "display_name": "GPT-5.7 Sol",
+                    "visibility": "list",
+                    "priority": 0,
+                    "supported_in_api": True,
+                    "default_reasoning_level": "low",
+                    "supported_reasoning_levels": [{"effort": "low"}, {"effort": "high"}],
+                },
+                {"slug": "gpt-5.6-sol", "visibility": "list", "priority": 1, "supported_in_api": True},
+            ]
+        }),
+        encoding="utf-8",
+    )
+    config_path = tmp_path / "config.toml"
+    config_path.write_text('model = "gpt-5.6-sol"\n', encoding="utf-8")
+
+    settings = Settings(
+        **_settings_kwargs(
+            CODEX_MODELS_CACHE_PATH=str(models_cache_path),
+            CODEX_CONFIG_PATH=str(config_path),
+        )
+    )
+
+    assert settings.default_chat_model == "gpt-5.7-sol"
+    assert settings.chat_model_options[0] == {
+        "slug": "gpt-5.7-sol",
+        "displayName": "GPT-5.7 Sol",
+        "defaultReasoningEffort": "low",
+        "supportedReasoningEfforts": ["low", "high"],
+    }
 
 
 def test_settings_falls_back_to_workspace_codex_metadata(tmp_path) -> None:

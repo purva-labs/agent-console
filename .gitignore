@@ -3,6 +3,7 @@
 .env.local
 .env.*.local
 docker-data/
+agent-console-workspace/
 
 # Python
 __pycache__/
