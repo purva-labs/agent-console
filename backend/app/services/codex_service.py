@@ -478,9 +478,9 @@ class CodexService:
         prompt_file_container = f"{self._settings.codex_workspace_container.rstrip('/')}/{request_id}/operator_prompt.txt"
 
         shell_command = (
-            f"cd {container_cwd} && "
+            f"cd {shlex.quote(container_cwd)} && "
             "codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox "
-            f"\"$(cat {prompt_file_container})\""
+            f"\"$(cat {shlex.quote(prompt_file_container)})\""
         )
         shell_command = self._apply_chat_model(shell_command=shell_command, model=model)
         shell_command = self._apply_reasoning_effort(shell_command=shell_command, reasoning_effort=reasoning_effort)

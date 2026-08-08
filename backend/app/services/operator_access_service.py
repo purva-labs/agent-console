@@ -104,6 +104,16 @@ class OperatorAccessService:
 
     def to_container_path(self, host_path: str) -> str:
         normalized = self._normalize_host_path(host_path)
+        workspace_host = PurePosixPath(self._normalize_host_path(self._settings.codex_workspace_host))
+        workspace_container = PurePosixPath(
+            self._normalize_host_path(self._settings.codex_workspace_container)
+        )
+        try:
+            workspace_relative = PurePosixPath(normalized).relative_to(workspace_host)
+        except ValueError:
+            pass
+        else:
+            return str(workspace_container / workspace_relative)
         return f"/host{normalized}"
 
     def policy_summary(self) -> str:
